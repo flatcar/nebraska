@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 
@@ -151,7 +152,7 @@ func (gha *githubAuth) Authorize(c echo.Context) (teamID string, replied bool) {
 	if authHeader == "" {
 		oauthState := random.String(64)
 		session.Set("state", oauthState)
-		session.Set("desiredurl", c.Request().URL.String())
+		session.Set("desiredurl", localRedirectTarget(c.Request().URL))
 		sessionSave(c, session, "authMissingTeamID")
 		l.Debug().Str("oauthstate", oauthState).Msg("authenticate")
 		url := gha.oauthConfig.AuthCodeURL(oauthState, oauth2.AccessTypeOnline)
@@ -193,6 +194,17 @@ func (gha *githubAuth) Authorize(c echo.Context) (teamID string, replied bool) {
 		}
 	}
 	return
+}
+
+// localRedirectTarget returns the path and query of u for the redirect after
+// login. A path starting with "//" would be read by browsers as another host,
+// so it is replaced with "/".
+func localRedirectTarget(u *url.URL) string {
+	target := u.RequestURI()
+	if !strings.HasPrefix(target, "/") || strings.HasPrefix(target, "//") {
+		return "/"
+	}
+	return target
 }
 
 func (gha *githubAuth) LoginCb(ctx echo.Context) error {
