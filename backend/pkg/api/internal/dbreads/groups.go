@@ -42,9 +42,10 @@ var durationParamToCode = map[durationParam]durationCode{
 }
 
 var (
-	cachedGroupVersionCount         = make(map[groupDurationCacheKey]groupVersionCountCache)
-	cachedGroupVersionCountLock     sync.RWMutex
-	CachedGroupVersionCountLifespan = time.Minute
+	cachedGroupVersionCount          = make(map[groupDurationCacheKey]groupVersionCountCache)
+	cachedGroupVersionCountLock      sync.RWMutex
+	cachedGroupVersionCountLastSweep time.Time
+	CachedGroupVersionCountLifespan  = time.Minute
 )
 
 type groupDurationCacheKey struct {
@@ -69,8 +70,13 @@ func dropExpiredGroupVersionCount(key groupDurationCacheKey) {
 }
 
 // pruneExpiredGroupVersionCountLocked deletes every expired timeline entry.
-// The caller must hold cachedGroupVersionCountLock.
+// The caller must hold cachedGroupVersionCountLock. The full scan runs at most
+// once per lifespan. A stale read still drops its own key immediately.
 func pruneExpiredGroupVersionCountLocked(now time.Time) {
+	if !cachedGroupVersionCountLastSweep.IsZero() && now.Sub(cachedGroupVersionCountLastSweep) < CachedGroupVersionCountLifespan {
+		return
+	}
+	cachedGroupVersionCountLastSweep = now
 	for key, val := range cachedGroupVersionCount {
 		if now.Sub(val.storedAt) >= CachedGroupVersionCountLifespan {
 			delete(cachedGroupVersionCount, key)
