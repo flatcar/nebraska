@@ -42,9 +42,10 @@ var durationParamToCode = map[durationParam]durationCode{
 }
 
 var (
-	cachedGroupVersionCount         = make(map[groupDurationCacheKey]groupVersionCountCache)
-	cachedGroupVersionCountLock     sync.RWMutex
-	CachedGroupVersionCountLifespan = time.Minute
+	cachedGroupVersionCount          = make(map[groupDurationCacheKey]groupVersionCountCache)
+	cachedGroupVersionCountLock      sync.RWMutex
+	cachedGroupVersionCountLastSweep time.Time
+	CachedGroupVersionCountLifespan  = time.Minute
 )
 
 type groupDurationCacheKey struct {
@@ -55,6 +56,32 @@ type groupDurationCacheKey struct {
 type groupVersionCountCache struct {
 	data     map[time.Time](types.VersionCountMap)
 	storedAt time.Time
+}
+
+// dropExpiredGroupVersionCount removes one stale timeline so a deleted or
+// unknown group does not stay in the process cache after its lifespan.
+func dropExpiredGroupVersionCount(key groupDurationCacheKey) {
+	cachedGroupVersionCountLock.Lock()
+	defer cachedGroupVersionCountLock.Unlock()
+	val, ok := cachedGroupVersionCount[key]
+	if ok && time.Since(val.storedAt) >= CachedGroupVersionCountLifespan {
+		delete(cachedGroupVersionCount, key)
+	}
+}
+
+// pruneExpiredGroupVersionCountLocked deletes every expired timeline entry.
+// The caller must hold cachedGroupVersionCountLock. The full scan runs at most
+// once per lifespan. A stale read still drops its own key immediately.
+func pruneExpiredGroupVersionCountLocked(now time.Time) {
+	if !cachedGroupVersionCountLastSweep.IsZero() && now.Sub(cachedGroupVersionCountLastSweep) < CachedGroupVersionCountLifespan {
+		return
+	}
+	cachedGroupVersionCountLastSweep = now
+	for key, val := range cachedGroupVersionCount {
+		if now.Sub(val.storedAt) >= CachedGroupVersionCountLifespan {
+			delete(cachedGroupVersionCount, key)
+		}
+	}
 }
 
 // GetGroup returns the group identified by the id provided.
@@ -526,6 +553,7 @@ func (q *Queries) GetGroupVersionCountTimeline(groupID string, duration string) 
 			return val.data, true, nil
 		}
 		l.Debug().Str("cacheStatus", "STALE").Str("groupID", groupID).Str("duration", duration).Msg("GetGroupVersionCountTimeline")
+		dropExpiredGroupVersionCount(cacheKey)
 	}
 
 	durationString, interval, err := durationParamToPostgresTimings(durationParam(duration))
@@ -769,6 +797,7 @@ func (q *Queries) GetGroupVersionCountTimeline(groupID string, duration string) 
 	go func() {
 		cachedGroupVersionCountLock.Lock()
 		defer cachedGroupVersionCountLock.Unlock()
+		pruneExpiredGroupVersionCountLocked(time.Now())
 		val, ok := cachedGroupVersionCount[cacheKey]
 		if !ok || time.Since(val.storedAt) >= CachedGroupVersionCountLifespan {
 			l.Debug().Str("cacheStatus", "SET").Str("groupID", groupID).Str("duration", duration).Msg("GetGroupVersionCountTimeline")
