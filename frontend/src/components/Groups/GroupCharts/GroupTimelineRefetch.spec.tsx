@@ -1,7 +1,7 @@
 import '../../../i18n/config.ts';
 
 import { StyledEngineProvider, ThemeProvider } from '@mui/material/styles';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -86,211 +86,84 @@ function wrapWithStore(ui: ReactNode, store: object) {
   );
 }
 
-function renderWithStore(ui: ReactNode, store: object) {
-  return render(wrapWithStore(ui, store));
-}
+const alpha = makeGroup('group-alpha', 'Alpha');
+const beta = makeGroup('group-beta', 'Beta');
+const timestamp = '2026-01-01T00:00:00Z';
 
-function getTimelineChart() {
-  return within(screen.getByTestId('timeline-chart'));
-}
-
-function getTimelineTable() {
-  return within(screen.getByRole('table'));
-}
-
-describe('group timeline charts', () => {
-  it('refetches version timeline data when the group changes with the same duration', async () => {
-    const alpha = makeGroup('group-alpha', 'Alpha');
-    const beta = makeGroup('group-beta', 'Beta');
-    const store = {
-      getGroupVersionCountTimeline: vi.fn((_appID: string, groupID: string) =>
-        Promise.resolve(
-          groupID === alpha.id
-            ? { '2026-01-01T00:00:00Z': { '1.0.0': 3 } }
-            : { '2026-01-01T00:00:00Z': { '2.0.0': 5 } }
-        )
-      ),
-    };
-
-    const { rerender } = renderWithStore(
-      <VersionCountTimeline group={alpha} duration={duration} isAnimationActive={false} />,
-      store
+describe.each([
+  {
+    name: 'version',
+    Timeline: VersionCountTimeline,
+    method: 'getGroupVersionCountTimeline',
+    alphaData: { [timestamp]: { '1.0.0': 3 } },
+    betaData: { [timestamp]: { '2.0.0': 5 } },
+    getResults: () => within(screen.getByTestId('timeline-chart')),
+  },
+  {
+    name: 'status',
+    Timeline: StatusCountTimeline,
+    method: 'getGroupStatusCountTimeline',
+    alphaData: { [timestamp]: { 4: { '1.0.0': 3 } } },
+    betaData: { [timestamp]: { 8: { '2.0.0': 5 } } },
+    getResults: () => within(screen.getByRole('table')),
+  },
+])('$name timeline', ({ Timeline, method, alphaData, betaData, getResults }) => {
+  function setup() {
+    const first = deferredTimeline<typeof alphaData>();
+    const second = deferredTimeline<typeof betaData>();
+    const fetchTimeline = vi.fn((_appID: string, groupID: string) =>
+      groupID === alpha.id ? first.promise : second.promise
     );
-
-    await waitFor(() =>
-      expect(store.getGroupVersionCountTimeline).toHaveBeenCalledWith('app-1', alpha.id, '1d')
-    );
-    await waitFor(() => expect(getTimelineChart().getByText('1.0.0')).toBeTruthy());
-
-    rerender(
+    const store = { [method]: fetchTimeline };
+    const view = (group: Group) =>
       wrapWithStore(
-        <VersionCountTimeline group={beta} duration={duration} isAnimationActive={false} />,
+        <Timeline group={group} duration={duration} isAnimationActive={false} />,
         store
-      )
-    );
+      );
+    const { rerender } = render(view(alpha));
 
-    await waitFor(() =>
-      expect(store.getGroupVersionCountTimeline).toHaveBeenCalledWith('app-1', beta.id, '1d')
-    );
-    await waitFor(() => expect(getTimelineChart().getByText('2.0.0')).toBeTruthy());
-    expect(getTimelineChart().queryByText('1.0.0')).toBeNull();
+    return {
+      fetchTimeline,
+      select: (group: Group) => rerender(view(group)),
+      resolveAlpha: () => act(async () => first.resolve(alphaData)),
+      resolveBeta: () => act(async () => second.resolve(betaData)),
+    };
+  }
+
+  it('clears the previous chart while refetching for a new group with the same duration', async () => {
+    const { fetchTimeline, select, resolveAlpha, resolveBeta } = setup();
+    expect(fetchTimeline).toHaveBeenCalledWith('app-1', alpha.id, '1d');
+    await resolveAlpha();
+    expect(screen.getByTestId('timeline-chart')).toBeTruthy();
+    expect(getResults().getByText('1.0.0')).toBeTruthy();
+
+    select(beta);
+    expect(fetchTimeline).toHaveBeenCalledWith('app-1', beta.id, '1d');
+    expect(screen.queryByTestId('timeline-chart')).toBeNull();
+    expect(screen.queryByRole('table')).toBeNull();
+
+    await resolveBeta();
+    expect(screen.getByTestId('timeline-chart')).toBeTruthy();
+    expect(getResults().getByText('2.0.0')).toBeTruthy();
+    expect(getResults().queryByText('1.0.0')).toBeNull();
   });
 
-  it('does not refetch version timeline data when only the group object reference changes', async () => {
-    const alpha = makeGroup('group-alpha', 'Alpha');
-    const store = {
-      getGroupVersionCountTimeline: vi.fn(() =>
-        Promise.resolve({ '2026-01-01T00:00:00Z': { '1.0.0': 3 } })
-      ),
-    };
-
-    const { rerender } = renderWithStore(
-      <VersionCountTimeline group={alpha} duration={duration} isAnimationActive={false} />,
-      store
-    );
-
-    await waitFor(() => expect(getTimelineChart().getByText('1.0.0')).toBeTruthy());
-    expect(store.getGroupVersionCountTimeline).toHaveBeenCalledTimes(1);
-
-    const refreshedAlpha = { ...alpha, channel: { ...alpha.channel } };
-
-    rerender(
-      wrapWithStore(
-        <VersionCountTimeline
-          group={refreshedAlpha}
-          duration={duration}
-          isAnimationActive={false}
-        />,
-        store
-      )
-    );
-
-    expect(store.getGroupVersionCountTimeline).toHaveBeenCalledTimes(1);
-    expect(getTimelineChart().getByText('1.0.0')).toBeTruthy();
+  it('does not refetch when only the group object reference changes', async () => {
+    const { fetchTimeline, select, resolveAlpha } = setup();
+    await resolveAlpha();
+    select({ ...alpha, channel: { ...alpha.channel } });
+    expect(fetchTimeline).toHaveBeenCalledTimes(1);
+    expect(getResults().getByText('1.0.0')).toBeTruthy();
   });
 
-  it('ignores stale version timeline responses after the selected group changes', async () => {
-    const alpha = makeGroup('group-alpha', 'Alpha');
-    const beta = makeGroup('group-beta', 'Beta');
-    const alphaTimeline = deferredTimeline<{ [key: string]: { [key: string]: number } }>();
-    const store = {
-      getGroupVersionCountTimeline: vi.fn((_appID: string, groupID: string) => {
-        if (groupID === alpha.id) {
-          return alphaTimeline.promise;
-        }
+  it('ignores stale responses after the selected group changes', async () => {
+    const { select, resolveAlpha, resolveBeta } = setup();
+    select(beta);
+    await resolveBeta();
+    expect(getResults().getByText('2.0.0')).toBeTruthy();
 
-        return Promise.resolve({ '2026-01-01T00:00:00Z': { '2.0.0': 5 } });
-      }),
-    };
-
-    const { rerender } = renderWithStore(
-      <VersionCountTimeline group={alpha} duration={duration} isAnimationActive={false} />,
-      store
-    );
-
-    await waitFor(() =>
-      expect(store.getGroupVersionCountTimeline).toHaveBeenCalledWith('app-1', alpha.id, '1d')
-    );
-
-    rerender(
-      wrapWithStore(
-        <VersionCountTimeline group={beta} duration={duration} isAnimationActive={false} />,
-        store
-      )
-    );
-
-    await waitFor(() =>
-      expect(store.getGroupVersionCountTimeline).toHaveBeenCalledWith('app-1', beta.id, '1d')
-    );
-    await waitFor(() => expect(getTimelineChart().getByText('2.0.0')).toBeTruthy());
-
-    await act(async () => {
-      alphaTimeline.resolve({ '2026-01-01T00:00:00Z': { '1.0.0': 3 } });
-      await alphaTimeline.promise;
-    });
-
-    expect(getTimelineChart().getByText('2.0.0')).toBeTruthy();
-    expect(getTimelineChart().queryByText('1.0.0')).toBeNull();
-  });
-
-  it('refetches status timeline data when the group changes with the same duration', async () => {
-    const alpha = makeGroup('group-alpha', 'Alpha');
-    const beta = makeGroup('group-beta', 'Beta');
-    const store = {
-      getGroupStatusCountTimeline: vi.fn((_appID: string, groupID: string) =>
-        Promise.resolve(
-          groupID === alpha.id
-            ? { '2026-01-01T00:00:00Z': { 4: { '1.0.0': 3 } } }
-            : { '2026-01-01T00:00:00Z': { 8: { '2.0.0': 5 } } }
-        )
-      ),
-    };
-
-    const { rerender } = renderWithStore(
-      <StatusCountTimeline group={alpha} duration={duration} isAnimationActive={false} />,
-      store
-    );
-
-    await waitFor(() =>
-      expect(store.getGroupStatusCountTimeline).toHaveBeenCalledWith('app-1', alpha.id, '1d')
-    );
-    await waitFor(() => expect(getTimelineTable().getByText('1.0.0')).toBeTruthy());
-
-    rerender(
-      wrapWithStore(
-        <StatusCountTimeline group={beta} duration={duration} isAnimationActive={false} />,
-        store
-      )
-    );
-
-    await waitFor(() =>
-      expect(store.getGroupStatusCountTimeline).toHaveBeenCalledWith('app-1', beta.id, '1d')
-    );
-    await waitFor(() => expect(getTimelineTable().getByText('2.0.0')).toBeTruthy());
-    expect(getTimelineTable().queryByText('1.0.0')).toBeNull();
-  });
-
-  it('ignores stale status timeline responses after the selected group changes', async () => {
-    const alpha = makeGroup('group-alpha', 'Alpha');
-    const beta = makeGroup('group-beta', 'Beta');
-    const alphaTimeline = deferredTimeline<{ [key: string]: { [key: number]: object } }>();
-    const store = {
-      getGroupStatusCountTimeline: vi.fn((_appID: string, groupID: string) => {
-        if (groupID === alpha.id) {
-          return alphaTimeline.promise;
-        }
-
-        return Promise.resolve({ '2026-01-01T00:00:00Z': { 8: { '2.0.0': 5 } } });
-      }),
-    };
-
-    const { rerender } = renderWithStore(
-      <StatusCountTimeline group={alpha} duration={duration} isAnimationActive={false} />,
-      store
-    );
-
-    await waitFor(() =>
-      expect(store.getGroupStatusCountTimeline).toHaveBeenCalledWith('app-1', alpha.id, '1d')
-    );
-
-    rerender(
-      wrapWithStore(
-        <StatusCountTimeline group={beta} duration={duration} isAnimationActive={false} />,
-        store
-      )
-    );
-
-    await waitFor(() =>
-      expect(store.getGroupStatusCountTimeline).toHaveBeenCalledWith('app-1', beta.id, '1d')
-    );
-    await waitFor(() => expect(getTimelineTable().getByText('2.0.0')).toBeTruthy());
-
-    await act(async () => {
-      alphaTimeline.resolve({ '2026-01-01T00:00:00Z': { 4: { '1.0.0': 3 } } });
-      await alphaTimeline.promise;
-    });
-
-    expect(getTimelineTable().getByText('2.0.0')).toBeTruthy();
-    expect(getTimelineTable().queryByText('1.0.0')).toBeNull();
+    await resolveAlpha();
+    expect(getResults().getByText('2.0.0')).toBeTruthy();
+    expect(getResults().queryByText('1.0.0')).toBeNull();
   });
 });
