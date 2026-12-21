@@ -376,6 +376,9 @@ type VersionBreakdownEntry struct {
 	Version    string  `json:"version"`
 }
 
+// Duration defines model for duration.
+type Duration = string
+
 // PaginateActivityParams defines parameters for PaginateActivity.
 type PaginateActivityParams struct {
 	AppIDorProductID *string `form:"appIDorProductID,omitempty" json:"appIDorProductID,omitempty"`
@@ -415,15 +418,15 @@ type PaginateGroupsParams struct {
 
 // GetGroupInstancesParams defines parameters for GetGroupInstances.
 type GetGroupInstancesParams struct {
-	Status       int     `form:"status" json:"status"`
-	Page         *int    `form:"page,omitempty" json:"page,omitempty"`
-	Perpage      *int    `form:"perpage,omitempty" json:"perpage,omitempty"`
-	SortFilter   *string `form:"sortFilter,omitempty" json:"sortFilter,omitempty"`
-	SortOrder    *string `form:"sortOrder,omitempty" json:"sortOrder,omitempty"`
-	SearchFilter *string `form:"searchFilter,omitempty" json:"searchFilter,omitempty"`
-	SearchValue  *string `form:"searchValue,omitempty" json:"searchValue,omitempty"`
-	Duration     string  `form:"duration" json:"duration"`
-	Version      *string `form:"version,omitempty" json:"version,omitempty"`
+	Status       int      `form:"status" json:"status"`
+	Page         *int     `form:"page,omitempty" json:"page,omitempty"`
+	Perpage      *int     `form:"perpage,omitempty" json:"perpage,omitempty"`
+	SortFilter   *string  `form:"sortFilter,omitempty" json:"sortFilter,omitempty"`
+	SortOrder    *string  `form:"sortOrder,omitempty" json:"sortOrder,omitempty"`
+	SearchFilter *string  `form:"searchFilter,omitempty" json:"searchFilter,omitempty"`
+	SearchValue  *string  `form:"searchValue,omitempty" json:"searchValue,omitempty"`
+	Duration     Duration `form:"duration" json:"duration"`
+	Version      *string  `form:"version,omitempty" json:"version,omitempty"`
 }
 
 // GetInstanceStatusHistoryParams defines parameters for GetInstanceStatusHistory.
@@ -433,22 +436,22 @@ type GetInstanceStatusHistoryParams struct {
 
 // GetGroupInstanceStatsParams defines parameters for GetGroupInstanceStats.
 type GetGroupInstanceStatsParams struct {
-	Duration string `form:"duration" json:"duration"`
+	Duration Duration `form:"duration" json:"duration"`
 }
 
 // GetGroupInstancesCountParams defines parameters for GetGroupInstancesCount.
 type GetGroupInstancesCountParams struct {
-	Duration string `form:"duration" json:"duration"`
+	Duration Duration `form:"duration" json:"duration"`
 }
 
 // GetGroupStatusTimelineParams defines parameters for GetGroupStatusTimeline.
 type GetGroupStatusTimelineParams struct {
-	Duration string `form:"duration" json:"duration"`
+	Duration Duration `form:"duration" json:"duration"`
 }
 
 // GetGroupVersionTimelineParams defines parameters for GetGroupVersionTimeline.
 type GetGroupVersionTimelineParams struct {
-	Duration string `form:"duration" json:"duration"`
+	Duration Duration `form:"duration" json:"duration"`
 }
 
 // PaginatePackagesParams defines parameters for PaginatePackages.
