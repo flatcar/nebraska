@@ -531,17 +531,7 @@ paths:
           schema:
             type: string
             format: uuid
-        - in: query
-          name: duration
-          required: true
-          schema:
-            type: string
-            x-go-type: string
-            enum:
-              - 1h
-              - 1d
-              - 7d
-              - 30d
+        - $ref: "#/components/parameters/duration"
       responses:
         "200":
           description: Version Timeline of group success response
@@ -573,17 +563,7 @@ paths:
           required: true
           schema:
             type: string
-        - in: query
-          name: duration
-          required: true
-          schema:
-            type: string
-            x-go-type: string
-            enum:
-              - 1h
-              - 1d
-              - 7d
-              - 30d
+        - $ref: "#/components/parameters/duration"
       responses:
         "200":
           description: Status Timeline of group success response
@@ -616,17 +596,7 @@ paths:
           required: true
           schema:
             type: string
-        - in: query
-          name: duration
-          required: true
-          schema:
-            type: string
-            x-go-type: string
-            enum:
-              - 1h
-              - 1d
-              - 7d
-              - 30d
+        - $ref: "#/components/parameters/duration"
       responses:
         "200":
           description: Instance Stats of group success response
@@ -1298,17 +1268,7 @@ paths:
           required: false
           schema:
             type: string        
-        - in: query
-          name: duration
-          required: true
-          schema:
-            type: string
-            x-go-type: string
-            enum:
-              - 1h
-              - 1d
-              - 7d
-              - 30d
+        - $ref: "#/components/parameters/duration"
         - in: query
           name: version
           required: false
@@ -1345,17 +1305,7 @@ paths:
           required: true
           schema:
             type: string
-        - in: query
-          name: duration
-          required: true
-          schema:
-            type: string
-            x-go-type: string
-            enum:
-              - 1h
-              - 1d
-              - 7d
-              - 30d
+        - $ref: "#/components/parameters/duration"
       responses:
         "200":
           description: Get Instance count of a Group success response
@@ -1553,6 +1503,19 @@ paths:
         "500":
           description: List activity error response
 components:
+  parameters:
+    duration:
+      in: query
+      name: duration
+      required: true
+      schema:
+        type: string
+        x-go-type: string
+        enum:
+          - 1h
+          - 1d
+          - 7d
+          - 30d
   schemas:
     ## request Body
     appConfig:
