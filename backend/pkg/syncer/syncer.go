@@ -217,24 +217,14 @@ func (s *Syncer) initialize() error {
 }
 
 // checkForUpdates polls the public Flatcar servers looking for updates in the
-// official channels (stable, beta, alpha, edge) sending Omaha requests. When an
-// update is received we'll process it, creating packages and updating channels
-// in Nebraska as needed.
+// official channels (stable, beta, alpha, edge). A channel that fails doesn't
+// keep the others from being checked, and the errors of all the channels that
+// failed are returned together.
 func (s *Syncer) checkForUpdates() error {
+	var errs []error
 	for descriptor, currentVersion := range s.versions {
-		l.Debug().Str("channel", descriptor.name).Str("arch", descriptor.arch.String()).Str("currentVersion", currentVersion).Msg("checking for updates")
-
-		update, err := s.doOmahaRequest(descriptor, currentVersion)
-		if err != nil {
-			return err
-		}
-		if update != nil && update.Status == "ok" && len(update.Manifests) > 0 {
-			// processUpdate handles version tracking internally when appropriate
-			if err := s.processUpdate(descriptor, update); err != nil {
-				return err
-			}
-		} else {
-			l.Debug().Str("channel", descriptor.name).Str("arch", descriptor.arch.String()).Str("currentVersion", currentVersion).Msgf("checkForUpdates, no update available updateStatus %v", update.Status)
+		if err := s.checkChannelForUpdates(descriptor, currentVersion); err != nil {
+			errs = append(errs, fmt.Errorf("checking channel %s (%s): %w", descriptor.name, descriptor.arch, err))
 		}
 
 		select {
@@ -244,6 +234,25 @@ func (s *Syncer) checkForUpdates() error {
 		}
 	}
 
+	return errors.Join(errs...)
+}
+
+// checkChannelForUpdates sends an Omaha request for a single channel. When an
+// update is received we'll process it, creating packages and updating the
+// channel in Nebraska as needed.
+func (s *Syncer) checkChannelForUpdates(descriptor channelDescriptor, currentVersion string) error {
+	l.Debug().Str("channel", descriptor.name).Str("arch", descriptor.arch.String()).Str("currentVersion", currentVersion).Msg("checking for updates")
+
+	update, err := s.doOmahaRequest(descriptor, currentVersion)
+	if err != nil {
+		return err
+	}
+	if update != nil && update.Status == "ok" && len(update.Manifests) > 0 {
+		// processUpdate handles version tracking internally when appropriate
+		return s.processUpdate(descriptor, update)
+	}
+
+	l.Debug().Str("channel", descriptor.name).Str("arch", descriptor.arch.String()).Str("currentVersion", currentVersion).Msgf("checkForUpdates, no update available updateStatus %v", update.Status)
 	return nil
 }
 
