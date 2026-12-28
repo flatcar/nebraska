@@ -44,6 +44,15 @@ export default function ApplicationEdit(props: ApplicationEditProps) {
       }
       appFunctionCall = applicationsStore().createApplication(data, values.appToClone);
     } else {
+      const currentProductId = props.data.product_id;
+      if (
+        currentProductId &&
+        currentProductId !== data.product_id &&
+        !window.confirm(t('applications|confirm_change_product_id'))
+      ) {
+        actions.setSubmitting(false);
+        return;
+      }
       appFunctionCall = applicationsStore().updateApplication(props.data.id, data);
     }
 
