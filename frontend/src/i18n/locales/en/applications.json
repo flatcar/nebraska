@@ -1,6 +1,7 @@
 {
   "add_application": "Add Application",
   "applications": "Applications",
+  "confirm_change_product_id": "Clients using the current product ID may stop receiving updates if you change or remove it. Continue?",
   "confirm_delete_application": "Are you sure you want to delete this application?",
   "do_not_copy": "Do not copy",
   "example_app_id": "Example: io.example.MyApp",

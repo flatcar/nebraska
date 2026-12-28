@@ -70,6 +70,7 @@ test.describe('Applications', () => {
 
     await expect(page).toHaveScreenshot('landing.png');
 
+    page.once('dialog', dialog => dialog.accept());
     await page.getByRole('button', { name: 'Update' }).click();
 
     await page.waitForLoadState('networkidle');
