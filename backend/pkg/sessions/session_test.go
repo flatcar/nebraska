@@ -1,6 +1,7 @@
 package sessions
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"testing"
 
@@ -39,6 +40,14 @@ func TestSessionID(t *testing.T) {
 	assert.Equal(t, "id1", session.ID())
 }
 
+func assertSessionCookieAttributes(t *testing.T, cookie *http.Cookie) {
+	t.Helper()
+	assert.Equal(t, "/", cookie.Path)
+	assert.True(t, cookie.HttpOnly)
+	assert.True(t, cookie.Secure)
+	assert.Equal(t, http.SameSiteLaxMode, cookie.SameSite)
+}
+
 func TestValidSessionSave(t *testing.T) {
 	_, _, session := newMockSessionFast()
 	writer := httptest.NewRecorder()
@@ -50,6 +59,7 @@ func TestValidSessionSave(t *testing.T) {
 		assert.Equal(t, "test", cookie.Name)
 		assert.Equal(t, "val1", cookie.Value)
 		assert.Equal(t, 86400*30, cookie.MaxAge)
+		assertSessionCookieAttributes(t, cookie)
 	}
 }
 
@@ -65,6 +75,7 @@ func TestExpiredSessionSave(t *testing.T) {
 		assert.Equal(t, "test", cookie.Name)
 		assert.Equal(t, "", cookie.Value)
 		assert.Equal(t, -1, cookie.MaxAge)
+		assertSessionCookieAttributes(t, cookie)
 	}
 }
 
@@ -81,6 +92,7 @@ func TestSavedExpiredSessionSave(t *testing.T) {
 		assert.Equal(t, "test", cookie.Name)
 		assert.Equal(t, "", cookie.Value)
 		assert.Equal(t, -1, cookie.MaxAge)
+		assertSessionCookieAttributes(t, cookie)
 	}
 }
 
