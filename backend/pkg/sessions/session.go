@@ -115,6 +115,8 @@ func (s *Session) Save(writer http.ResponseWriter) error {
 		Path:     "/",
 		MaxAge:   maxAge,
 		HttpOnly: true,
+		Secure:   true,
+		SameSite: http.SameSiteLaxMode,
 	}
 	http.SetCookie(writer, cookie)
 	return nil
